@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'dart:math' as math;
 
 class StartupScreen extends StatefulWidget {
   const StartupScreen({super.key});
@@ -18,9 +19,17 @@ class _StartupScreenState extends State<StartupScreen>
   // For cycling text on desktop
   late PageController _pageController;
   int _currentPage = 0;
+
+  // Track whether we're showing signup or login form
+  bool _showLoginForm = false;
+
+  // Animation controller for form flip animation
+  late AnimationController _flipAnimationController;
+  late Animation<double> _flipAnimation;
+
   final List<List<String>> cyclingTexts = [
-    ["Create Professional Resumes That", "Stand Out"],
-    ["Showcase Your Skills & Land Your", "Dream Job"],
+    ["Create Professional Resume", "That Stand Out"],
+    ["Showcase Your Skills &", "Land Your Dream Job"],
     ["Get Smart Career Guidance", "Powered by AI"],
   ];
 
@@ -46,20 +55,61 @@ class _StartupScreenState extends State<StartupScreen>
     )..repeat(reverse: true);
 
     // 🔹 Text animation controller
-    _textController =
-        AnimationController(vsync: this, duration: const Duration(seconds: 2));
+    _textController = AnimationController(
+      vsync: this,
+      duration: const Duration(seconds: 2),
+    );
 
-    _fadeAnimation =
-        CurvedAnimation(parent: _textController, curve: Curves.easeIn);
+    _fadeAnimation = CurvedAnimation(
+      parent: _textController,
+      curve: Curves.easeIn,
+    );
 
     _slideAnimation = Tween<Offset>(
       begin: const Offset(0, -1),
       end: Offset.zero,
-    ).animate(
-      CurvedAnimation(parent: _textController, curve: Curves.easeOut),
-    );
+    ).animate(CurvedAnimation(parent: _textController, curve: Curves.easeOut));
 
     _textController.forward();
+
+    // 🔹 Cycling texts fade animation controller
+    _fadeController = AnimationController(
+      vsync: this,
+      duration: const Duration(
+        milliseconds: 500,
+      ), // Reasonable duration for fade effect
+    );
+
+    _cyclingTextFadeAnimation = CurvedAnimation(
+      parent: _fadeController,
+      curve: Curves.easeInOut,
+    );
+
+    // Start with fully visible text
+    _fadeController.value = 1.0;
+
+    // 🔹 Form flip animation controller
+    _flipAnimationController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 800),
+    );
+
+    _flipAnimation = Tween<double>(begin: 0, end: 1).animate(
+      CurvedAnimation(
+        parent: _flipAnimationController,
+        curve: Curves.easeInOut,
+      ),
+    );
+
+    // Add listener to reset the controller when animation completes
+    _flipAnimationController.addStatusListener((status) {
+      if (status == AnimationStatus.completed) {
+        // Reset the controller after animation completes
+        Future.delayed(Duration(milliseconds: 200), () {
+          _flipAnimationController.reset();
+        });
+      }
+    });
 
     // 🔹 Cycling texts controller (Desktop only)
     _pageController = PageController();
@@ -70,17 +120,24 @@ class _StartupScreenState extends State<StartupScreen>
     });
   }
 
+  // Animation controller for fade effect of cycling texts
+  late AnimationController _fadeController;
+  late Animation<double> _cyclingTextFadeAnimation;
+
   void _cycleTexts() {
     if (!mounted) return;
 
     if (_pageController.hasClients) {
-      setState(() {
-        _currentPage = (_currentPage + 1) % cyclingTexts.length;
-        _pageController.animateToPage(
-          _currentPage,
-          duration: const Duration(milliseconds: 800),
-          curve: Curves.easeInOut,
-        );
+      // First fade out the current text
+      _fadeController.reverse().then((_) {
+        // Change the page when fully faded out
+        setState(() {
+          _currentPage = (_currentPage + 1) % cyclingTexts.length;
+          _pageController.jumpToPage(_currentPage);
+        });
+
+        // Then fade in the new text
+        _fadeController.forward();
       });
     }
 
@@ -91,6 +148,8 @@ class _StartupScreenState extends State<StartupScreen>
   void dispose() {
     _bgController.dispose();
     _textController.dispose();
+    _fadeController.dispose();
+    _flipAnimationController.dispose();
     _pageController.dispose();
     super.dispose();
   }
@@ -133,7 +192,7 @@ class _StartupScreenState extends State<StartupScreen>
                         "Smart Career Builder",
                         style: GoogleFonts.philosopher(
                           textStyle: TextStyle(
-                            fontSize: isDesktop ? 28 : 22,
+                            fontSize: isDesktop ? 32 : 22,
                             fontWeight: FontWeight.bold,
                             color: const Color(0xFFF8F8FF),
                             letterSpacing: 1.5,
@@ -200,43 +259,46 @@ class _StartupScreenState extends State<StartupScreen>
                                 ),
                                 const SizedBox(height: 50),
 
-                                // Cycling texts
+                                // Cycling texts with fade animation
                                 Expanded(
-                                  child: PageView.builder(
-                                    controller: _pageController,
-                                    physics:
-                                        const NeverScrollableScrollPhysics(),
-                                    itemCount: cyclingTexts.length,
-                                    itemBuilder: (context, index) {
-                                      return Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        mainAxisAlignment:
-                                            MainAxisAlignment.center,
-                                        children: [
-                                          Text(
-                                            cyclingTexts[index][0],
-                                            style: GoogleFonts.mulish(
-                                              textStyle: const TextStyle(
-                                                fontSize: 16,
-                                                color: Color(0xFFF8F8FF),
+                                  child: FadeTransition(
+                                    opacity: _cyclingTextFadeAnimation,
+                                    child: PageView.builder(
+                                      controller: _pageController,
+                                      physics:
+                                          const NeverScrollableScrollPhysics(),
+                                      itemCount: cyclingTexts.length,
+                                      itemBuilder: (context, index) {
+                                        return Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          mainAxisAlignment:
+                                              MainAxisAlignment.center,
+                                          children: [
+                                            Text(
+                                              cyclingTexts[index][0],
+                                              style: GoogleFonts.mulish(
+                                                textStyle: const TextStyle(
+                                                  fontSize: 20,
+                                                  color: Color(0xFFF8F8FF),
+                                                ),
                                               ),
                                             ),
-                                          ),
-                                          const SizedBox(height: 8),
-                                          Text(
-                                            cyclingTexts[index][1],
-                                            style: GoogleFonts.mulish(
-                                              textStyle: const TextStyle(
-                                                fontSize: 28,
-                                                fontWeight: FontWeight.bold,
-                                                color: Color(0xFFF8F8FF),
+                                            const SizedBox(height: 8),
+                                            Text(
+                                              cyclingTexts[index][1],
+                                              style: GoogleFonts.mulish(
+                                                textStyle: const TextStyle(
+                                                  fontSize: 48,
+                                                  fontWeight: FontWeight.bold,
+                                                  color: Color(0xFFF8F8FF),
+                                                ),
                                               ),
                                             ),
-                                          ),
-                                        ],
-                                      );
-                                    },
+                                          ],
+                                        );
+                                      },
+                                    ),
                                   ),
                                 ),
                               ],
@@ -248,150 +310,277 @@ class _StartupScreenState extends State<StartupScreen>
                         Expanded(
                           flex: 1,
                           child: AnimatedBuilder(
-                            animation: _bgController,
-                            builder: (context, _) {
-                              return Container(
-                                margin: const EdgeInsets.all(40),
-                                padding: const EdgeInsets.all(2),
-                                decoration: BoxDecoration(
-                                  borderRadius: BorderRadius.circular(20),
-                                  gradient: LinearGradient(
-                                    begin: Alignment.topLeft,
-                                    end: Alignment.bottomRight,
-                                    colors: [
-                                      Color.lerp(Colors.black, Colors.grey,
-                                          _bgController.value)!,
-                                      Color.lerp(Colors.grey, Colors.black,
-                                          _bgController.value)!,
-                                    ],
-                                  ),
+                            animation: _flipAnimationController,
+                            builder: (context, child) {
+                              // Calculate rotation angle
+                              final rotationValue =
+                                  _flipAnimation.value * math.pi;
+
+                              // Determine if the card is in the second half of the animation
+
+                              // Apply rotation and hide backside when flipping
+                              return Transform(
+                                transform: Matrix4.identity()
+                                  ..setEntry(3, 2, 0.001) // perspective
+                                  ..rotateY(rotationValue),
+                                alignment: Alignment.center,
+                                // Hide content when card is perpendicular to viewer
+                                child: Opacity(
+                                  opacity: math.cos(rotationValue).abs() < 0.2
+                                      ? 0.0
+                                      : 1.0,
+                                  child: child,
                                 ),
-                                child: Container(
+                              );
+                            },
+                            child: AnimatedBuilder(
+                              animation: _bgController,
+                              builder: (context, _) {
+                                return Container(
+                                  margin: const EdgeInsets.all(40),
+                                  padding: const EdgeInsets.all(2),
                                   decoration: BoxDecoration(
-                                    color: const Color(0xFFF0F8FF),
-                                    borderRadius: BorderRadius.circular(18),
+                                    borderRadius: BorderRadius.circular(20),
+                                    gradient: LinearGradient(
+                                      begin: Alignment.topLeft,
+                                      end: Alignment.bottomRight,
+                                      colors: [
+                                        Color.lerp(
+                                          Colors.black,
+                                          Colors.grey,
+                                          _bgController.value,
+                                        )!,
+                                        Color.lerp(
+                                          Colors.grey,
+                                          Colors.black,
+                                          _bgController.value,
+                                        )!,
+                                      ],
+                                    ),
                                   ),
-                                  padding: const EdgeInsets.all(32),
-                                  child: Column(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    children: [
-                                      // 🔹 Sign Up Heading
-                                      Text(
-                                        "Sign Up",
-                                        style: GoogleFonts.libreBaskerville(
-                                          textStyle: const TextStyle(
-                                            fontSize: 26,
-                                            fontWeight: FontWeight.w500,
-                                            color: Color(0xFF281E15),
-                                          ),
-                                        ),
-                                      ),
-                                      const SizedBox(height: 30),
-
-                                      // Username
-                                      TextField(
-                                        decoration: InputDecoration(
-                                          hintText: "Username",
-                                          hintStyle: GoogleFonts.quicksand(
+                                  child: Container(
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xFFF0F8FF),
+                                      borderRadius: BorderRadius.circular(18),
+                                    ),
+                                    padding: const EdgeInsets.all(32),
+                                    child: Column(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.center,
+                                      children: [
+                                        // 🔹 Form Heading (Sign Up or Login)
+                                        Text(
+                                          _showLoginForm ? "Login" : "Sign Up",
+                                          style: GoogleFonts.libreBaskerville(
                                             textStyle: const TextStyle(
+                                              fontSize: 26,
+                                              fontWeight: FontWeight.w500,
                                               color: Color(0xFF281E15),
                                             ),
                                           ),
-                                          border: const OutlineInputBorder(),
                                         ),
-                                      ),
-                                      const SizedBox(height: 20),
+                                        const SizedBox(height: 30),
 
-                                      // Email
-                                      TextField(
-                                        decoration: InputDecoration(
-                                          hintText: "Email",
-                                          hintStyle: GoogleFonts.quicksand(
-                                            textStyle: const TextStyle(
-                                              color: Color(0xFF281E15),
+                                        // Show Username field only for Sign Up form
+                                        if (!_showLoginForm)
+                                          TextField(
+                                            decoration: InputDecoration(
+                                              hintText: "Username",
+                                              hintStyle: GoogleFonts.quicksand(
+                                                textStyle: const TextStyle(
+                                                  color: Color(0xFF281E15),
+                                                ),
+                                              ),
+                                              border:
+                                                  const OutlineInputBorder(),
                                             ),
                                           ),
-                                          border: const OutlineInputBorder(),
-                                        ),
-                                      ),
-                                      const SizedBox(height: 20),
+                                        if (!_showLoginForm)
+                                          const SizedBox(height: 20),
 
-                                      // Password
-                                      TextField(
-                                        obscureText: true,
-                                        decoration: InputDecoration(
-                                          hintText: "Password",
-                                          hintStyle: GoogleFonts.quicksand(
-                                            textStyle: const TextStyle(
-                                              color: Color(0xFF281E15),
+                                        // Email field for both forms
+                                        TextField(
+                                          decoration: InputDecoration(
+                                            hintText: "Email",
+                                            hintStyle: GoogleFonts.quicksand(
+                                              textStyle: const TextStyle(
+                                                color: Color(0xFF281E15),
+                                              ),
+                                            ),
+                                            border: const OutlineInputBorder(),
+                                          ),
+                                        ),
+                                        const SizedBox(height: 20),
+
+                                        // Password field for both forms
+                                        TextField(
+                                          obscureText: true,
+                                          decoration: InputDecoration(
+                                            hintText: "Password",
+                                            hintStyle: GoogleFonts.quicksand(
+                                              textStyle: const TextStyle(
+                                                color: Color(0xFF281E15),
+                                              ),
+                                            ),
+                                            border: const OutlineInputBorder(),
+                                          ),
+                                        ),
+                                        const SizedBox(height: 30),
+
+                                        // Submit button (Login or Sign Up)
+                                        ElevatedButton(
+                                          onPressed: () {},
+                                          style: ElevatedButton.styleFrom(
+                                            backgroundColor: const Color(
+                                              0xFF281E15,
+                                            ),
+                                            foregroundColor: const Color(
+                                              0xFFF0F8FF,
+                                            ),
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 40,
+                                              vertical: 15,
+                                            ),
+                                            shape: RoundedRectangleBorder(
+                                              borderRadius:
+                                                  BorderRadius.circular(10),
                                             ),
                                           ),
-                                          border: const OutlineInputBorder(),
-                                        ),
-                                      ),
-                                      const SizedBox(height: 30),
-
-                                      // Submit button
-                                      ElevatedButton(
-                                        onPressed: () {},
-                                        style: ElevatedButton.styleFrom(
-                                          backgroundColor:
-                                              const Color(0xFF281E15),
-                                          foregroundColor:
-                                              const Color(0xFFF0F8FF),
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 40,
-                                            vertical: 15,
-                                          ),
-                                          shape: RoundedRectangleBorder(
-                                            borderRadius:
-                                                BorderRadius.circular(10),
+                                          child: Text(
+                                            _showLoginForm ? "Login" : "Submit",
+                                            style: GoogleFonts.quicksand(),
                                           ),
                                         ),
-                                        child: Text(
-                                          "Submit",
-                                          style: GoogleFonts.quicksand(),
-                                        ),
-                                      ),
 
-                                      const SizedBox(height: 20),
+                                        const SizedBox(height: 20),
 
-                                      // Already Registered? Login
-                                      RichText(
-                                        text: TextSpan(
-                                          style: GoogleFonts.quicksand(
-                                            textStyle: const TextStyle(
-                                              color: Color(0xFF281E15),
-                                              fontSize: 14,
+                                        // Toggle between Login and Sign Up
+                                        RichText(
+                                          text: TextSpan(
+                                            style: GoogleFonts.quicksand(
+                                              textStyle: const TextStyle(
+                                                color: Color(0xFF281E15),
+                                                fontSize: 14,
+                                              ),
                                             ),
-                                          ),
-                                          children: [
-                                            const TextSpan(
-                                              text: "Already Registered? ",
-                                            ),
-                                            WidgetSpan(
-                                              child: GestureDetector(
-                                                onTap: () {},
-                                                child: Text(
-                                                  "Login",
-                                                  style: GoogleFonts.quicksand(
-                                                    textStyle: const TextStyle(
-                                                      color: Color(0xFF281E15),
-                                                      decoration: TextDecoration
-                                                          .underline,
+                                            children: [
+                                              TextSpan(
+                                                text: _showLoginForm
+                                                    ? "Forget Password? "
+                                                    : "Already Registered? ",
+                                              ),
+                                              WidgetSpan(
+                                                child: GestureDetector(
+                                                  onTap: () {
+                                                    // Only trigger animation if not in login form (i.e., when text is "Login")
+                                                    if (!_showLoginForm) {
+                                                      // Run the flip animation
+                                                      if (_flipAnimationController.status == AnimationStatus.dismissed) {
+                                                        // Start the animation
+                                                        _flipAnimationController.forward();
+                                                        
+                                                        // Change the form state halfway through the animation
+                                                        Future.delayed(
+                                                          Duration(milliseconds: 400),
+                                                          () {
+                                                            setState(() {
+                                                              _showLoginForm = true; // Always set to true when coming from signup
+                                                            });
+                                                          },
+                                                        );
+                                                      }
+                                                    }
+                                                    // If already in login form (text is "Reset"), do nothing
+                                                  },
+                                                  child: Text(
+                                                    _showLoginForm
+                                                        ? "Reset"
+                                                        : "Login",
+                                                    style: GoogleFonts.quicksand(
+                                                      textStyle:
+                                                          const TextStyle(
+                                                            color: Color(
+                                                              0xFF281E15,
+                                                            ),
+                                                            decoration:
+                                                                TextDecoration
+                                                                    .underline,
+                                                          ),
                                                     ),
                                                   ),
                                                 ),
                                               ),
-                                            ),
-                                          ],
+                                            ],
+                                          ),
                                         ),
-                                      ),
-                                    ],
+
+                                        // Only show "Don't have Account? Signup" when in login form
+                                        if (_showLoginForm)
+                                          const SizedBox(height: 10),
+                                        if (_showLoginForm)
+                                          RichText(
+                                            text: TextSpan(
+                                              style: GoogleFonts.quicksand(
+                                                textStyle: const TextStyle(
+                                                  color: Color(0xFF281E15),
+                                                  fontSize: 14,
+                                                ),
+                                              ),
+                                              children: [
+                                                const TextSpan(
+                                                  text: "Don't have Account? ",
+                                                ),
+                                                WidgetSpan(
+                                                  child: GestureDetector(
+                                                    onTap: () {
+                                                      // Run the flip animation
+                                                      if (_flipAnimationController
+                                                              .status ==
+                                                          AnimationStatus
+                                                              .dismissed) {
+                                                        // Start the animation
+                                                        _flipAnimationController
+                                                            .forward();
+
+                                                        // Change the form state halfway through the animation
+                                                        Future.delayed(
+                                                          Duration(
+                                                            milliseconds: 400,
+                                                          ),
+                                                          () {
+                                                            setState(() {
+                                                              _showLoginForm =
+                                                                  false;
+                                                            });
+                                                          },
+                                                        );
+                                                      }
+                                                    },
+                                                    child: Text(
+                                                      "Signup",
+                                                      style: GoogleFonts.quicksand(
+                                                        textStyle:
+                                                            const TextStyle(
+                                                              color: Color(
+                                                                0xFF281E15,
+                                                              ),
+                                                              decoration:
+                                                                  TextDecoration
+                                                                      .underline,
+                                                            ),
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                      ],
+                                    ),
                                   ),
-                                ),
-                              );
-                            },
+                                );
+                              },
+                            ),
                           ),
                         ),
                       ],
